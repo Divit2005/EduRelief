@@ -3,6 +3,7 @@ import { supabase } from './supabaseClient';
 import AuthPage from './pages/AuthPage';
 import OnboardingPage from './pages/OnboardingPage';
 import BottomNav from './components/BottomNav';
+import MoodCheckInFab from './components/MoodCheckInFab';
 import HubPage from './pages/HubPage';
 import GamesPage from './pages/GamesPage';
 import QuestsPage from './pages/QuestsPage';
@@ -106,6 +107,7 @@ export default function App() {
       <main className="flex-1 overflow-y-auto p-5 pb-24 animate-fade-in">
         {renderScreen()}
       </main>
+      <MoodCheckInFab />
       <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
     </div>
   );

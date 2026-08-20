@@ -1,11 +1,52 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import plantImg from '../assets/plant.png';
+import MoodCheckInModal from '../components/MoodCheckInModal';
 import { 
   MessageSquare, Wind, Music, Sparkles, X, Send, Mic, MicOff, 
   Volume2, VolumeX, Leaf, Bell, Heart, RefreshCw, BookOpen, 
   Sun, ChevronRight, Play, Pause, RotateCcw, Volume1, CloudRain, Waves, Trash2
 } from 'lucide-react';
+
+const STRESSOR_PHRASES = {
+  'Exams & Backlogs': 'exams and backlogs',
+  'Deadlines & Homework': 'deadlines and homework',
+  'Sleep & Burnout': 'sleep and burnout',
+  'General Anxiety': 'that general anxious feeling'
+};
+
+const COPING_SUGGESTIONS = {
+  'Breathing Exercises': "if it helps, we could start with a quick 2-minute breathing session",
+  'Lo-Fi Music & Ambience': "if it helps, we could put on some Lo-Fi Calm music while we talk",
+  'Journaling & Reflecting': "if it helps, we could jot a few thoughts down together",
+  'Venting to AI Companion': "I'm all ears if you just want to vent for a bit"
+};
+
+function buildOnboardingGreeting(firstName, onb) {
+  if (!onb) {
+    return `Hi ${firstName} 👋 I'm here to listen and support you. How are you feeling today?`;
+  }
+
+  const mood = onb.recent_mood;
+  const stressorPhrase = STRESSOR_PHRASES[onb.primary_stressor] || 'everything on your plate';
+  const copingSuggestion = COPING_SUGGESTIONS[onb.coping_mechanism];
+
+  if (mood === 'Anxious' || mood === 'Exhausted') {
+    const feeling = mood === 'Anxious' ? 'a bit anxious' : 'pretty exhausted';
+    const helpLine = copingSuggestion ? ` And ${copingSuggestion}, whenever you're ready.` : '';
+    return `Hey ${firstName} 💚 I got to know you've been feeling ${feeling} lately, especially with ${stressorPhrase} weighing on you. Want to talk about your day, or just how you're really feeling right now?${helpLine}`;
+  }
+
+  if (mood === 'Neutral / Okay') {
+    return `Hey ${firstName} 👋 I saw you've been feeling okay lately, working through ${stressorPhrase}. How's today treating you so far?`;
+  }
+
+  if (mood === 'Calm & Hopeful') {
+    return `Hey ${firstName} 🌿 Good to hear you've been feeling calm and hopeful lately — that's great. What's on your mind today?`;
+  }
+
+  return `Hi ${firstName} 👋 I'm here to listen and support you. How are you feeling today?`;
+}
 
 export default function HubPage({ setActiveTab }) {
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -82,6 +123,12 @@ export default function HubPage({ setActiveTab }) {
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
   const breathingIntervalRef = useRef(null);
+  const didInitRef = useRef(false);
+
+  // Activity-linked mood check-in tracking
+  const breathingStartedRef = useRef(false);
+  const lofiPlayStartRef = useRef(null);
+  const [postActivityCheckIn, setPostActivityCheckIn] = useState(null);
 
   const formatTimeAgo = (dateString) => {
     if (!dateString) return 'Just now';
@@ -107,6 +154,8 @@ export default function HubPage({ setActiveTab }) {
   }, [messages, loading]);
 
   useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
     fetchUserData();
     setupSpeechRecognition();
   }, []);
@@ -152,26 +201,45 @@ export default function HubPage({ setActiveTab }) {
     }
   }, [lofiVolume]);
 
+  const LOFI_MIN_SESSION_MS = 60 * 1000;
+
+  const maybeTriggerLofiCheckIn = () => {
+    if (!lofiPlayStartRef.current) return;
+    const elapsed = Date.now() - lofiPlayStartRef.current;
+    lofiPlayStartRef.current = null;
+    if (elapsed >= LOFI_MIN_SESSION_MS) {
+      setPostActivityCheckIn({
+        context: 'lofi',
+        title: 'How do you feel now?',
+        subtitle: "Right after your Lo-Fi Calm session — how's your mood?"
+      });
+    }
+  };
+
   const toggleLofiPlay = () => {
     if (!lofiAudioRef.current) return;
 
     if (isPlayingLofi) {
       lofiAudioRef.current.pause();
       setIsLofiPlaying(false);
+      maybeTriggerLofiCheckIn();
     } else {
       lofiAudioRef.current.play().catch(err => console.log("Audio play error:", err));
       setIsLofiPlaying(true);
+      lofiPlayStartRef.current = Date.now();
     }
   };
 
   const selectLofiTrack = (index) => {
     setCurrentTrackIndex(index);
     setIsLofiPlaying(false);
+    lofiPlayStartRef.current = null;
     setTimeout(() => {
       if (lofiAudioRef.current) {
         lofiAudioRef.current.load();
         lofiAudioRef.current.play().catch(err => console.log("Audio play error:", err));
         setIsLofiPlaying(true);
+        lofiPlayStartRef.current = Date.now();
       }
     }, 150);
   };
@@ -237,13 +305,13 @@ export default function HubPage({ setActiveTab }) {
       if (savedHistory && savedHistory.length > 0) {
         setMessages(savedHistory.map(m => ({ sender: m.sender, text: m.text })));
       } else {
-        const hasRecentCrisisMemory = (mems || []).some(m => 
-          m.memory_text.toLowerCase().includes('distress') || 
+        const hasRecentCrisisMemory = (mems || []).some(m =>
+          m.memory_text.toLowerCase().includes('distress') ||
           m.memory_text.toLowerCase().includes('suicide') ||
           m.memory_text.toLowerCase().includes('self-harm')
         );
 
-        let initialGreeting = `Hi ${firstName} 👋 I'm here to listen and support you. How are you feeling today?`;
+        let initialGreeting = buildOnboardingGreeting(firstName, onb);
         if (hasRecentCrisisMemory) {
           initialGreeting = `Hi ${firstName} 💚 I was thinking about you today. How are you feeling right now? Are you feeling a bit better?`;
         }
@@ -349,7 +417,7 @@ export default function HubPage({ setActiveTab }) {
       const existingTypes = new Set((existingNotifs || []).map(n => n.type));
       const candidates = [];
 
-      const todayMood = todayMoodLog?.mood;
+      const todayMood = todayMoodLog?.mood_label;
 
       if (todayMood === 'Stressed' || todayMood === 'Sad') {
         if (!existingTypes.has('mood_comfort')) {
@@ -757,6 +825,7 @@ STRICT CONVERSATION BREVITY & RETENTION RULES:
     setIsBreathingActive(true);
     setBreathingPhase('Inhale');
     setBreathingPhaseTimer(4);
+    breathingStartedRef.current = true;
   };
 
   const stopBreathing = () => {
@@ -949,8 +1018,11 @@ STRICT CONVERSATION BREVITY & RETENTION RULES:
         <div className="fixed inset-0 bg-[#2D332D]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-[#FAF7F0] w-full max-w-sm p-6 rounded-3xl border border-[#EFE8DC] shadow-2xl animate-fade-in flex flex-col items-center relative text-center">
             
-            <button 
-              onClick={() => setIsLofiOpen(false)}
+            <button
+              onClick={() => {
+                if (isPlayingLofi) maybeTriggerLofiCheckIn();
+                setIsLofiOpen(false);
+              }}
               className="absolute top-4 right-4 p-2 rounded-xl bg-[#EFE8DC] hover:bg-terracotta-500 hover:text-white text-[#2D332D] transition active:scale-95"
             >
               <X className="w-5 h-5" />
@@ -1095,10 +1167,18 @@ STRICT CONVERSATION BREVITY & RETENTION RULES:
         <div className="fixed inset-0 bg-[#2D332D]/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
           <div className="bg-[#FAF7F0] w-full max-w-sm p-6 rounded-3xl border border-[#EFE8DC] shadow-2xl animate-fade-in flex flex-col items-center text-center relative">
             
-            <button 
+            <button
               onClick={() => {
                 resetBreathing();
                 setIsBreathingOpen(false);
+                if (breathingStartedRef.current) {
+                  breathingStartedRef.current = false;
+                  setPostActivityCheckIn({
+                    context: 'breathing',
+                    title: 'How do you feel now?',
+                    subtitle: "Right after your breathing session — how's your mood?"
+                  });
+                }
               }}
               className="absolute top-4 right-4 p-2 rounded-xl bg-[#EFE8DC] hover:bg-terracotta-500 hover:text-white text-[#2D332D] transition active:scale-95"
             >
@@ -1353,6 +1433,15 @@ STRICT CONVERSATION BREVITY & RETENTION RULES:
           </div>
         </div>
       )}
+
+      {/* Post-Activity Mood Check-in (tracks exercise effectiveness) */}
+      <MoodCheckInModal
+        isOpen={!!postActivityCheckIn}
+        onClose={() => setPostActivityCheckIn(null)}
+        context={postActivityCheckIn?.context}
+        title={postActivityCheckIn?.title}
+        subtitle={postActivityCheckIn?.subtitle}
+      />
 
     </div>
   );

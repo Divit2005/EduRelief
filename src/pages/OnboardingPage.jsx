@@ -11,15 +11,24 @@ export default function OnboardingPage({ userId, onComplete }) {
 
   // Questionnaire State for 8 Questions
   const [formData, setFormData] = useState({
-    recent_mood: 'Anxious',
-    primary_stressor: 'Exams & Backlogs',
-    support_style: 'Gentle & Empathetic',
-    academic_load: 'Completely Overloaded',
-    sleep_quality: 'Restless / Broken',
-    coping_mechanism: 'Breathing Exercises',
-    peak_energy_time: 'Evening',
-    primary_goal: 'Reduce Exam Stress'
+    recent_mood: '',
+    primary_stressor: '',
+    support_style: '',
+    academic_load: '',
+    sleep_quality: '',
+    coping_mechanism: '',
+    peak_energy_time: '',
+    primary_goal: ''
   });
+
+  const stepFields = {
+    1: ['recent_mood', 'primary_stressor'],
+    2: ['support_style', 'academic_load'],
+    3: ['sleep_quality', 'coping_mechanism'],
+    4: ['peak_energy_time', 'primary_goal']
+  };
+
+  const isStepComplete = stepFields[step].every((field) => formData[field]);
 
   const moodOptions = [
     { label: 'Anxious', emoji: '😟' },
@@ -382,8 +391,8 @@ export default function OnboardingPage({ userId, onComplete }) {
         <button
           type="button"
           onClick={handleNext}
-          disabled={loading}
-          className="flex-1 py-4 bg-[#2D5240] hover:bg-[#234233] text-white font-medium text-sm rounded-full flex items-center justify-center gap-2 transition shadow-md shadow-[#2D5240]/20 active:scale-98 disabled:opacity-50"
+          disabled={loading || !isStepComplete}
+          className="flex-1 py-4 bg-[#2D5240] hover:bg-[#234233] text-white font-medium text-sm rounded-full flex items-center justify-center gap-2 transition shadow-md shadow-[#2D5240]/20 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <span>Entering your space...</span>

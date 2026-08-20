@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import { Flower2, Plus, Trash2, CheckCircle2, Circle, Sparkles } from 'lucide-react';
 
@@ -6,8 +6,11 @@ export default function QuestsPage() {
   const [quests, setQuests] = useState([]);
   const [newTaskText, setNewTaskText] = useState('');
   const [loading, setLoading] = useState(true);
+  const didFetchRef = useRef(false);
 
   useEffect(() => {
+    if (didFetchRef.current) return;
+    didFetchRef.current = true;
     fetchQuests();
   }, []);
 
